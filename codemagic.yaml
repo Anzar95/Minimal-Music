@@ -6,19 +6,32 @@ workflows:
     environment:
       java: 17
     scripts:
-      - name: Install Gradle if needed
-        script: |
-          if ! command -v gradle >/dev/null 2>&1; then
-            brew install gradle
-          fi
-          gradle --version
       - name: Configure Android SDK
         script: |
-          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Build debug APK
+          set -e
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/share/android-sdk}}"
+          SDK_MANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDK_MANAGER" ]; then
+            SDK_ROOT="/usr/local/share/android-sdk"
+            SDK_MANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          if [ ! -x "$SDK_MANAGER" ]; then
+            echo "Android SDK manager was not found at $SDK_MANAGER"
+            exit 1
+          fi
+          printf 'sdk.dir=%s\n' "$SDK_ROOT" > local.properties
+          yes | "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDK_MANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build debug APK with Gradle 8.9
         script: |
-          gradle --no-daemon assembleDebug
+          set -e
+          GRADLE_DIR="$HOME/.gradle/codemagic/gradle-8.9"
+          if [ ! -x "$GRADLE_DIR/bin/gradle" ]; then
+            mkdir -p "$(dirname "$GRADLE_DIR")"
+            curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle-8.9-bin.zip
+            unzip -q -o /tmp/gradle-8.9-bin.zip -d "$(dirname "$GRADLE_DIR")"
+          fi
+          "$GRADLE_DIR/bin/gradle" --version
+          "$GRADLE_DIR/bin/gradle" --no-daemon assembleDebug
     artifacts:
       - app/build/outputs/apk/debug/*.apk
