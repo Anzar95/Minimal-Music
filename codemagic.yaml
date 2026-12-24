@@ -1,0 +1,24 @@
+workflows:
+  minimal-music-android:
+    name: Minimal Music Android APK
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      java: 17
+    scripts:
+      - name: Install Gradle if needed
+        script: |
+          if ! command -v gradle >/dev/null 2>&1; then
+            brew install gradle
+          fi
+          gradle --version
+      - name: Configure Android SDK
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build debug APK
+        script: |
+          gradle --no-daemon assembleDebug
+    artifacts:
+      - app/build/outputs/apk/debug/*.apk
