@@ -1,0 +1,1 @@
+Android debug APK builds are automated with GitHub Actions. See .github/workflows/android.yml.
