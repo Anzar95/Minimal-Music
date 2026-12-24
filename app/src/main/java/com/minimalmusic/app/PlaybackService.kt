@@ -8,11 +8,10 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
-import androidx.media.app.NotificationCompat.MediaStyle
-import android.support.v4.media.MediaMetadataCompat
-import android.support.v4.media.session.MediaSessionCompat
-import android.support.v4.media.session.PlaybackStateCompat
+import android.app.Notification.MediaStyle
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 
 class PlaybackService : Service() {
 
@@ -31,9 +30,20 @@ class PlaybackService : Service() {
 
         private const val CHANNEL_ID = "minimal_music_playback"
         private const val NOTIFICATION_ID = 101
+        private var current: PlaybackService? = null
+
+        fun deliverUpdate(intent: Intent): Boolean {
+            val service = current ?: return false
+            service.onStartCommand(intent, 0, 0)
+            return true
+        }
+
+        fun clearSession() {
+            current?.stopSelf()
+        }
     }
 
-    private lateinit var mediaSession: MediaSessionCompat
+    private lateinit var mediaSession: MediaSession
     private var title = "Minimal Music"
     private var artist = "YouTube Music"
     private var playing = false
@@ -45,11 +55,12 @@ class PlaybackService : Service() {
         createNotificationChannel()
         initializeMediaSession()
         startForeground(NOTIFICATION_ID, buildNotification())
+        current = this
     }
 
     private fun initializeMediaSession() {
-        mediaSession = MediaSessionCompat(this, "MinimalMusic").apply {
-            setCallback(object : MediaSessionCompat.Callback() {
+        mediaSession = MediaSession(this, "MinimalMusic").apply {
+            setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = MainActivity.sendPlayerCommand("play")
                 override fun onPause() = MainActivity.sendPlayerCommand("pause")
                 override fun onSkipToNext() = MainActivity.sendPlayerCommand("next")
@@ -77,34 +88,34 @@ class PlaybackService : Service() {
             ACTION_NEXT -> MainActivity.sendPlayerCommand("next")
             ACTION_PREVIOUS -> MainActivity.sendPlayerCommand("previous")
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun publishMetadata() {
         mediaSession.setMetadata(
-            MediaMetadataCompat.Builder()
-                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
-                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durationMs)
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs)
                 .build()
         )
     }
 
     private fun publishPlaybackState() {
         val state = if (playing) {
-            PlaybackStateCompat.STATE_PLAYING
+            PlaybackState.STATE_PLAYING
         } else {
-            PlaybackStateCompat.STATE_PAUSED
+            PlaybackState.STATE_PAUSED
         }
 
-        val actions = PlaybackStateCompat.ACTION_PLAY or
-            PlaybackStateCompat.ACTION_PAUSE or
-            PlaybackStateCompat.ACTION_PLAY_PAUSE or
-            PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
-            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+        val actions = PlaybackState.ACTION_PLAY or
+            PlaybackState.ACTION_PAUSE or
+            PlaybackState.ACTION_PLAY_PAUSE or
+            PlaybackState.ACTION_SKIP_TO_NEXT or
+            PlaybackState.ACTION_SKIP_TO_PREVIOUS
 
         mediaSession.setPlaybackState(
-            PlaybackStateCompat.Builder()
+            PlaybackState.Builder()
                 .setActions(actions)
                 .setState(state, positionMs, if (playing) 1f else 0f)
                 .build()
@@ -120,12 +131,12 @@ class PlaybackService : Service() {
             )
         }
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title)
             .setContentText(artist)
             .setContentIntent(contentPendingIntent)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
             .setOngoing(playing)
             .addAction(
@@ -176,6 +187,7 @@ class PlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        if (current === this) current = null
         if (::mediaSession.isInitialized) {
             mediaSession.isActive = false
             mediaSession.release()
