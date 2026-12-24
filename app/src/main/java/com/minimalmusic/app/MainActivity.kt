@@ -53,7 +53,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         activityRef = WeakReference(this)
         requestNotificationPermission()
-        setupWebView()
+        setupWebView(savedInstanceState)
     }
 
     private fun requestNotificationPermission() {
@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun setupWebView() {
+    private fun setupWebView(savedInstanceState: Bundle?) {
         webView = WebView(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
